@@ -14,10 +14,15 @@ export function MealSheet({ meal, onClose }: { meal: PlannedMeal | 'custom' | nu
   const [planItems, setPlanItems] = useState<FoodPortion[]>([])
   const [items, setItems] = useState<FoodPortion[]>([])
   const [name, setName] = useState('')
+  const [opt, setOpt] = useState(0)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const options = planned ? [{ id: planned.id, name: 'Principal', items: planned.items, notes: planned.notes }, ...(planned.alternatives ?? [])] : []
+  const current = options[opt]
 
   useEffect(() => {
     if (!meal) return
     setTab(meal === 'custom' ? 'custom' : 'plan')
+    setOpt(0)
     setPlanItems(planned ? planned.items.map((i) => ({ ...i })) : [])
     setItems([])
     setName(planned ? planned.name : 'Refeição extra')
@@ -27,7 +32,8 @@ export function MealSheet({ meal, onClose }: { meal: PlannedMeal | 'custom' | nu
   const logged = planned ? day.meals.filter((l) => l.mealId === planned.id) : []
 
   const save = () => {
-    if (tab === 'plan' && planned) logMeal({ mealId: planned.id, name: planned.name, kind: 'plan', items: planItems.filter((i) => i.qty > 0) })
+    if (tab === 'plan' && planned)
+      logMeal({ mealId: planned.id, name: opt ? `${planned.name} · ${current?.name}` : planned.name, kind: 'plan', items: planItems.filter((i) => i.qty > 0) })
     else logMeal({ mealId: planned?.id, name: name || 'Refeição', kind: 'custom', items: items.filter((i) => i.qty > 0) })
     onClose()
   }
@@ -82,7 +88,28 @@ export function MealSheet({ meal, onClose }: { meal: PlannedMeal | 'custom' | nu
 
       {tab === 'plan' && planned ? (
         <div className="space-y-2">
-          {planned.notes && <div className="rounded-2xl bg-white/[0.04] p-3 text-sm text-white/60">{planned.notes}</div>}
+          {options.length > 1 && (
+            <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+              {options.map((o, i) => (
+                <button
+                  key={o.id}
+                  onClick={() => {
+                    setOpt(i)
+                    setPlanItems(o.items.map((x) => ({ ...x })))
+                  }}
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold ${opt === i ? 'bg-azure-500 text-white' : 'bg-white/[0.06] text-white/60'}`}
+                >
+                  {o.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {current?.notes && (
+            <button onClick={() => setNotesOpen((v) => !v)} className="w-full rounded-2xl bg-white/[0.04] p-3 text-left text-sm text-white/60">
+              <span className={notesOpen ? 'whitespace-pre-line' : 'line-clamp-2'}>{current.notes}</span>
+              <span className="mt-1 block text-xs font-semibold text-azure-300">{notesOpen ? 'ver menos' : 'ver orientações'}</span>
+            </button>
+          )}
           {planItems.map((it, i) => (
             <PortionRow key={i} item={it} onChange={(qty) => setPlanItems(planItems.map((x, j) => (j === i ? { ...x, qty } : x)))} />
           ))}

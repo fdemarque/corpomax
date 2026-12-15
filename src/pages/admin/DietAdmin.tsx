@@ -2,7 +2,7 @@ import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { FoodSearch, MacroLine, PortionRow } from '../../components/FoodBuilder'
 import { Button, Card, Field } from '../../components/ui'
-import type { DietPlan, PlannedMeal } from '../../lib/types'
+import type { DietPlan, MealOption, PlannedMeal } from '../../lib/types'
 import { fmt, itemsMacros, minutesOf, uid } from '../../lib/util'
 import { useApp, useFoodMap, useProfile } from '../../store/useApp'
 import { AdminHeader } from './common'
@@ -63,6 +63,37 @@ export default function DietAdmin() {
                   </div>
                   <FoodSearch onPick={(f) => upd(m.id, { items: [...m.items, { foodId: f.id, qty: f.unit === 'un' ? 1 : 100 }] })} />
                   {m.items.length > 0 && <MacroLine items={m.items} />}
+                  {(m.alternatives ?? []).map((alt) => {
+                    const updAlt = (patch: Partial<MealOption>) => upd(m.id, { alternatives: (m.alternatives ?? []).map((a) => (a.id === alt.id ? { ...a, ...patch } : a)) })
+                    return (
+                      <div key={alt.id} className="space-y-2 rounded-2xl border border-white/10 p-3">
+                        <div className="flex gap-2">
+                          <input className="field py-2 text-sm font-semibold" value={alt.name} onChange={(e) => updAlt({ name: e.target.value })} />
+                          <button onClick={() => upd(m.id, { alternatives: (m.alternatives ?? []).filter((a) => a.id !== alt.id) })} className="px-2 text-white/40 hover:text-red-300">
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                        <textarea className="field min-h-12 text-sm" placeholder="Observações" value={alt.notes ?? ''} onChange={(e) => updAlt({ notes: e.target.value || undefined })} />
+                        {alt.items.map((it, i) => (
+                          <PortionRow
+                            key={i}
+                            item={it}
+                            onChange={(qty) => updAlt({ items: alt.items.map((x, j) => (j === i ? { ...x, qty } : x)) })}
+                            onRemove={() => updAlt({ items: alt.items.filter((_, j) => j !== i) })}
+                          />
+                        ))}
+                        <FoodSearch onPick={(f) => updAlt({ items: [...alt.items, { foodId: f.id, qty: f.unit === 'un' ? 1 : 100 }] })} />
+                        {alt.items.length > 0 && <MacroLine items={alt.items} />}
+                      </div>
+                    )
+                  })}
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    onClick={() => upd(m.id, { alternatives: [...(m.alternatives ?? []), { id: uid(), name: `Substituição ${(m.alternatives?.length ?? 0) + 1}`, items: [] }] })}
+                  >
+                    <Plus size={14} /> Substituição
+                  </Button>
                   <Button variant="danger" size="sm" onClick={() => setDiet(profile.id, { ...diet, meals: diet.meals.filter((x) => x.id !== m.id) })}>
                     <Trash2 size={14} /> Remover refeição
                   </Button>

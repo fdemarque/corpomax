@@ -86,6 +86,24 @@ const rows: Row[] = [
   ['cafe', 'Café sem açúcar', 2, 0.1, 0.0, 0.0, 0.0, 'ml'],
   ['suco-laranja', 'Suco de laranja natural', 45, 0.7, 10.4, 0.2, 0.2, 'ml'],
   ['creatina', 'Creatina', 0, 0.0, 0.0, 0.0, 0.0],
+  // Itens comuns em planos alimentares
+  ['vegetais-g1', 'Vegetais grupo 01 (folhas e legumes)', 22, 1.4, 4.0, 0.2, 2.4],
+  ['cha', 'Chá com adoçante', 1, 0.0, 0.2, 0.0, 0.0, 'ml'],
+  ['farelo-aveia', 'Farelo de aveia', 246, 17.3, 66.2, 7.0, 15.4],
+  ['iogurte-desnatado', 'Iogurte natural desnatado', 42, 4.3, 5.8, 0.2, 0.0],
+  ['leite-po-desnatado', 'Leite em pó desnatado', 362, 34.7, 53.0, 0.9, 0.0],
+  ['inhame', 'Inhame cozido', 97, 2.1, 23.2, 0.1, 1.7],
+  ['batata-baroa', 'Batata baroa (mandioquinha) cozida', 80, 0.9, 18.9, 0.2, 1.8],
+  ['sobrecoxa', 'Sobrecoxa de frango assada sem pele', 233, 29.0, 0.0, 12.6, 0.0],
+  ['pernil', 'Pernil suíno assado', 262, 32.1, 0.0, 13.9, 0.0],
+  ['peixe-file', 'Filé de peixe grelhado', 128, 26.0, 0.0, 2.7, 0.0],
+  ['frango-desfiado', 'Frango desfiado (peito cozido)', 163, 31.5, 0.0, 3.2, 0.0],
+  ['creme-ricota', 'Creme de ricota light', 150, 8.0, 4.0, 11.0, 0.0],
+  ['pao-hamburguer', 'Pão de hambúrguer', 280, 9.0, 50.0, 4.5, 2.3, 'un', 70],
+  ['molho-tomate', 'Molho de tomate (só tomate)', 38, 1.4, 7.7, 0.2, 1.5],
+  ['alface', 'Alface', 11, 1.3, 1.7, 0.2, 1.8, 'un', 10],
+  ['carne-moida-bife', 'Bife de carne moída grelhado', 220, 26.0, 0.0, 12.5, 0.0],
+  ['queijo-parmesao', 'Queijo parmesão ralado', 453, 35.6, 1.7, 33.5, 0.0],
 ]
 
 export const BASE_FOODS: Food[] = rows.map(([id, name, kcal, protein, carbs, fat, fiber, unit = 'g', gpu]) => ({

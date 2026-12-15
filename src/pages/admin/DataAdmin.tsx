@@ -62,7 +62,14 @@ export default function DataAdmin() {
         ...base,
         ...data,
         ...parsed,
-        profiles: parsed.profiles ?? data.profiles,
+        profiles: parsed.profiles
+          ? [
+              ...parsed.profiles,
+              ...data.profiles.filter(
+                (p) => !parsed.profiles!.some((n) => n.id === p.id || (!!n.email && n.email.toLowerCase() === p.email?.toLowerCase())),
+              ),
+            ]
+          : data.profiles,
         foods: parsed.foods ? [...base.foods.filter((f) => !parsed.foods!.some((p) => p.id === f.id)), ...parsed.foods] : data.foods,
         exercises: parsed.exercises ? [...base.exercises.filter((e) => !parsed.exercises!.some((p) => p.id === e.id)), ...parsed.exercises] : data.exercises,
         diets: { ...data.diets, ...(parsed.diets ?? {}) },
@@ -73,7 +80,10 @@ export default function DataAdmin() {
       }
       if (!confirm(`Importar ${merged.profiles.length} perfil(is)? Os dados atuais com o mesmo id serão substituídos.`)) return
       replaceData(touchAll(merged))
-      if (!useApp.getState().activeProfileId && merged.profiles[0]) useApp.getState().setActiveProfile(merged.profiles[0].id)
+      const mine = merged.profiles.find((p) => session?.email && p.email?.toLowerCase() === session.email.toLowerCase())
+      const active = useApp.getState().activeProfileId
+      if (mine) useApp.getState().setActiveProfile(mine.id)
+      else if ((!active || !merged.profiles.some((p) => p.id === active)) && merged.profiles[0]) useApp.getState().setActiveProfile(merged.profiles[0].id)
       scheduleSync(100)
       setMsg('Dados importados ✓')
     } catch (e) {

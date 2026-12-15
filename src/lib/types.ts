@@ -40,12 +40,21 @@ export interface FoodPortion {
   qty: number
 }
 
+export interface MealOption {
+  id: string
+  name: string
+  items: FoodPortion[]
+  notes?: string
+}
+
 export interface PlannedMeal {
   id: string
   name: string
   time: string // HH:MM
   items: FoodPortion[]
   notes?: string
+  /** substituições prescritas (ex.: "Substituição 1") */
+  alternatives?: MealOption[]
 }
 
 export interface DietPlan {
