@@ -1,3 +1,4 @@
+import { applyPrivateSeed } from '../services/bootstrap'
 import { Fingerprint, Loader2, ShieldCheck, Smartphone } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
@@ -48,6 +49,7 @@ export default function Login() {
       setSession({ mode: 'google', email: user.email, name: user.name, picture: user.picture })
       await syncNow() // traz os dados da planilha antes de criar qualquer perfil
       ensureProfileFor(user.email, user.given_name ?? user.name)
+      await applyPrivateSeed()
       if (bioAvail && !biometricEnrolled()) setOfferBio({ email: user.email, name: user.name ?? user.email })
       else finish()
     } catch (e) {

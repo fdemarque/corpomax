@@ -12,7 +12,8 @@ import Workout from './pages/Workout'
 import WorkoutSheetPage from './pages/WorkoutSheet'
 import { getStoredToken } from './services/google'
 import { biometricEnrolled } from './services/biometric'
-import { startAutoSync } from './services/sync'
+import { applyPrivateSeed } from './services/bootstrap'
+import { startAutoSync, syncNow } from './services/sync'
 import { scheduleMealReminders } from './services/reminders'
 import { useApp, useProfile } from './store/useApp'
 
@@ -74,7 +75,10 @@ export default function App() {
   }, [session, unlocked, setUnlocked])
 
   useEffect(() => {
-    if (session?.mode === 'google' && unlocked) startAutoSync()
+    if (session?.mode === 'google' && unlocked) {
+      startAutoSync()
+      void syncNow().then(() => applyPrivateSeed())
+    }
   }, [session, unlocked])
 
   if (location.pathname === '/dev/animacoes') return <DevGallery />

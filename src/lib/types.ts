@@ -20,6 +20,8 @@ export interface Profile {
   waterGoalMl: number
   goals: Macros
   createdAt: string
+  /** versão dos dados iniciais privados já aplicada a este perfil */
+  seedId?: string
 }
 
 export type FoodUnit = 'g' | 'ml' | 'un'

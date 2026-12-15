@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Muscle, Sex } from '../../lib/types'
 import { ANIMATIONS, type RigAnimation, type SceneEl } from './animations'
-import { DIMS, L, add, easeInOut, interpolate, solve, type LimbPts, type Skeleton, type Vec } from './rig'
+import { DIMS, L, add, angOf, easeInOut, interpolate, solve, type LimbPts, type Skeleton, type Vec } from './rig'
 
 const COL = {
   near: '#3b82f6',
-  nearHi: '#9cc5ff',
+  nearHi: '#cfe2ff',
   far: '#1f4fc4',
   torso: '#2f74ee',
-  hair: '#173a8f',
+  hair: '#1b3f9c',
+  skinShade: '#1c46b8',
   equipDark: '#2a3348',
   equipMid: '#7c8aa5',
   pad: '#3a4560',
@@ -58,6 +59,32 @@ const norm = (a: Vec, b: Vec): Vec => {
   return [dy / l, -dx / l]
 }
 
+/** Segmento orgânico: cápsula afunilada com um leve volume muscular no meio. */
+function segPath(a: Vec, b: Vec, ra: number, rb: number, bulge = 0, at = 0.4): string {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const l = Math.hypot(dx, dy) || 1
+  const t: Vec = [dx / l, dy / l]
+  const n: Vec = [-t[1], t[0]]
+  const m = lerpV(a, b, at)
+  const rm = ra + (rb - ra) * at + bulge
+  const pts: Vec[] = [
+    add(a, t, -ra * 0.92),
+    add(add(a, t, -ra * 0.45), n, ra * 0.82),
+    add(a, n, ra),
+    add(m, n, rm),
+    add(b, n, rb),
+    add(add(b, t, rb * 0.45), n, rb * 0.82),
+    add(b, t, rb * 0.92),
+    add(add(b, t, rb * 0.45), n, -rb * 0.82),
+    add(b, n, -rb),
+    add(m, n, -rm),
+    add(a, n, -ra),
+    add(add(a, t, -ra * 0.45), n, -ra * 0.82),
+  ]
+  return smooth(pts)
+}
+
 type Shape = { kind: 'seg'; p: Vec; q: Vec; w: number } | { kind: 'dot'; c: Vec; r: number } | { kind: 'ell'; c: Vec; rx: number; ry: number; rot: number }
 
 function torsoPath(sk: Skeleton, sex: Sex): string {
@@ -74,8 +101,8 @@ function torsoPath(sk: Skeleton, sex: Sex): string {
   const side: Vec = [axis[1] * -1, axis[0]] // perpendicular (screen right when upright)
   const prof: [number, number][] =
     sex === 'male'
-      ? [[-0.14, 7], [0, 16.5], [0.4, 14.5], [0.74, 19], [0.95, 22.5], [1.05, 8]]
-      : [[-0.14, 7], [0, 19], [0.42, 13], [0.72, 16.5], [0.95, 18.5], [1.05, 7.5]]
+      ? [[-0.14, 7], [0, 16.5], [0.4, 14.5], [0.72, 19.5], [0.9, 22.5], [0.99, 19], [1.06, 7]]
+      : [[-0.14, 7], [0, 19], [0.42, 13], [0.7, 16.5], [0.9, 18.5], [0.99, 15.5], [1.06, 6.5]]
   const r = prof.map(([f, w]) => add(add(hip, axis, L.torso * f), side, -w))
   const l = prof.map(([f, w]) => add(add(hip, axis, L.torso * f), side, w)).reverse()
   return smooth([...r, ...l])
@@ -248,24 +275,45 @@ export function RigFigure({ animation, sex = 'male', primary = [], secondary = [
     return { sk: solve(pose, anim.view, dims), k: peakFirst ? 1 - e : e }
   }, [anim, now, dur, dims, playing, at])
 
-  const W = sex === 'male' ? { ua: 10.5, fa: 8.5, th: 15, sh: 11, ft: 6 } : { ua: 9, fa: 7.5, th: 15, sh: 10.5, ft: 5.5 }
+  const male = sex === 'male'
+  // raios: ombro, braço (meio), cotovelo, antebraço (meio), punho | quadril, coxa, joelho, panturrilha, tornozelo
+  const R = male
+    ? { sh: 5.8, ua: 0.9, el: 3.9, fa: 0.7, wr: 2.6, hp: 8.6, th: 0.6, kn: 5.1, ca: 1.3, an: 3 }
+    : { sh: 4.9, ua: 0.5, el: 3.4, fa: 0.4, wr: 2.3, hp: 8.8, th: 0.9, kn: 4.8, ca: 1.0, an: 2.7 }
   const front = sk.view === 'front'
 
-  const limb = (l: LimbPts, w1: number, w2: number, color: string, hi = true) => (
+  const armPaths = (l: LimbPts) => {
+    const d = norm(l.mid, l.end)
+    const t: Vec = [-d[1], d[0]]
+    const hand = add(l.end, t, 4.6)
+    return [segPath(l.root, l.mid, R.sh, R.el, R.ua, 0.32), segPath(l.mid, l.end, R.el, R.wr, R.fa, 0.28), segPath(l.end, hand, R.wr + 0.5, R.wr - 0.1, 0.5, 0.5)]
+  }
+  const legPaths = (l: LimbPts, toe: Vec) => [
+    segPath(l.root, l.mid, R.hp, R.kn, R.th, 0.3),
+    segPath(l.mid, l.end, R.kn, R.an, R.ca, 0.3),
+    segPath(front ? l.end : add(l.end, norm(l.end, toe), 0), toe, R.an + 0.3, 2.1),
+  ]
+  const limbG = (paths: string[], fill: string, _hi?: boolean, _l?: LimbPts) => (
     <g>
-      <line x1={l.root[0]} y1={l.root[1]} x2={l.mid[0]} y2={l.mid[1]} stroke={color} strokeWidth={w1} strokeLinecap="round" />
-      <line x1={l.mid[0]} y1={l.mid[1]} x2={l.end[0]} y2={l.end[1]} stroke={color} strokeWidth={w2} strokeLinecap="round" />
-      {hi && (
-        <>
-          <line x1={l.root[0]} y1={l.root[1]} x2={l.mid[0]} y2={l.mid[1]} stroke={COL.nearHi} strokeWidth={w1 * 0.28} strokeLinecap="round" opacity={0.28} transform={`translate(${-w1 * 0.18} ${-w1 * 0.12})`} />
-          <line x1={l.mid[0]} y1={l.mid[1]} x2={l.end[0]} y2={l.end[1]} stroke={COL.nearHi} strokeWidth={w2 * 0.28} strokeLinecap="round" opacity={0.25} transform={`translate(${-w2 * 0.18} ${-w2 * 0.12})`} />
-        </>
-      )}
+      {paths.map((d, i) => (
+        <path key={i} d={d} fill={fill} stroke={COL.skinShade} strokeOpacity={0.55} strokeWidth={0.7} />
+      ))}
     </g>
   )
-  const foot = (ankle: Vec, toe: Vec, color: string) => (
-    <line x1={ankle[0]} y1={ankle[1]} x2={toe[0]} y2={toe[1]} stroke={color} strokeWidth={W.ft} strokeLinecap="round" />
+
+  const armNP = armPaths(sk.armN)
+  const armFP = armPaths(sk.armF)
+  const legNP = legPaths(sk.legN, sk.footN)
+  const legFP = legPaths(sk.legF, sk.footF)
+  const torsoD = torsoPath(sk, sex)
+  const clip = (id: string, paths: string[]) => (
+    <clipPath id={`${id}-${uid}`}>
+      {paths.map((d, i) => (
+        <path key={i} d={d} />
+      ))}
+    </clipPath>
   )
+  const clipped = (id: string, nodes: React.ReactNode) => <g clipPath={`url(#${id}-${uid})`}>{nodes}</g>
 
   // músculos agrupados por camada
   const ARM: Muscle[] = ['deltoides', 'biceps', 'triceps', 'antebraco']
@@ -374,30 +422,37 @@ export function RigFigure({ animation, sex = 'male', primary = [], secondary = [
     }
   }
 
+  const headAng = angOf(sk.head[0] - sk.neck[0], sk.head[1] - sk.neck[1])
+  const hairPath = front
+    ? male
+      ? 'M-9.3,-1.5 C-9.8,-10.5 -4.5,-13.4 0.5,-13.2 C5,-13 9.9,-10.2 9.3,-1.5 C8,-5.8 5,-7.6 1.5,-7.4 C-2,-8.4 -6.8,-6.8 -9.3,-1.5Z'
+      : 'M-9.6,0 C-10.4,-11 -4.5,-13.6 0,-13.5 C4.5,-13.6 10.4,-11 9.6,0 C8.6,-5.5 5.5,-8.2 1,-8.6 C-1.5,-6.5 -6.5,-5.8 -9.6,0Z'
+    : male
+      ? 'M-9.6,2.5 C-11,-8 -5,-12.8 1,-12.6 C6.5,-12.4 10,-9.5 10,-4.5 C7,-6.8 2.5,-7.5 -0.5,-5.5 C-3,-3.6 -4,0 -5.5,3.5 C-7,4.6 -8.8,4.2 -9.6,2.5Z'
+      : 'M-9.8,3.5 C-11.4,-8 -5,-13 1,-12.8 C6.8,-12.6 10.3,-9.4 10.2,-4 C7,-7.2 2,-7.8 -1,-5.2 C-3.6,-2.6 -4.2,1.5 -6,5 C-7.6,6 -9.2,5.4 -9.8,3.5Z'
   const headEl = (
     <g>
-      <line x1={sk.shoulder[0]} y1={sk.shoulder[1]} x2={sk.neck[0]} y2={sk.neck[1]} stroke={COL.torso} strokeWidth={8} strokeLinecap="round" />
-      {sex === 'female' && !front && (
-        <ellipse cx={add(sk.head, sk.front, -10)[0]} cy={add(sk.head, sk.front, -10)[1] + 4} rx={4.5} ry={9} fill={COL.hair} transform={`rotate(${-sk.torso + 180} ${add(sk.head, sk.front, -10)[0]} ${add(sk.head, sk.front, -10)[1] + 4})`} />
-      )}
-      {sex === 'female' && front && (
-        <path d={`M${sk.head[0] - 11},${sk.head[1]} Q${sk.head[0] - 14},${sk.head[1] + 14} ${sk.head[0] - 8},${sk.head[1] + 16} L${sk.head[0] + 8},${sk.head[1] + 16} Q${sk.head[0] + 14},${sk.head[1] + 14} ${sk.head[0] + 11},${sk.head[1]} Z`} fill={COL.hair} />
-      )}
-      <circle cx={sk.head[0]} cy={sk.head[1]} r={L.head} fill={COL.near} />
-      {/* cabelo */}
-      {front ? (
-        <path d={`M${sk.head[0] - L.head},${sk.head[1] - 1} A${L.head},${L.head} 0 0 1 ${sk.head[0] + L.head},${sk.head[1] - 1} Q${sk.head[0]},${sk.head[1] - (sex === 'female' ? 3 : 6)} ${sk.head[0] - L.head},${sk.head[1] - 1}Z`} fill={COL.hair} />
-      ) : (
-        (() => {
-          const up = sk.axis
-          const fr = sk.front
-          const a = add(add(sk.head, fr, -L.head), up, 0)
-          const b = add(add(sk.head, fr, L.head * 0.55), up, L.head * 0.8)
-          const top = add(sk.head, up, L.head + 0.8)
-          return <path d={`M${a[0]},${a[1]} Q${add(top, fr, -9)[0]},${add(top, fr, -9)[1]} ${top[0]},${top[1]} Q${add(top, fr, 6)[0]},${add(top, fr, 6)[1]} ${b[0]},${b[1]} Q${sk.head[0]},${sk.head[1]} ${a[0]},${a[1]}Z`} fill={COL.hair} />
-        })()
-      )}
-      <circle cx={sk.head[0] - 3} cy={sk.head[1] - 3} r={3} fill="#fff" opacity={0.18} />
+      <path d={segPath(sk.shoulder, sk.neck, male ? 4.6 : 3.8, male ? 4 : 3.3)} fill={COL.torso} />
+      <g transform={`translate(${sk.head[0]} ${sk.head[1]}) rotate(${180 - headAng})`}>
+        {sex === 'female' &&
+          (front ? (
+            <path d="M-10,-2 C-11.5,6 -11,13 -8.5,16 C-4,17.5 4,17.5 8.5,16 C11,13 11.5,6 10,-2Z" fill={COL.hair} />
+          ) : (
+            <g>
+              <ellipse cx={-11} cy={2} rx={3.6} ry={4} fill={COL.hair} />
+              <path d="M-12.5,4 C-15,9 -14.5,15 -11.5,19 C-10,14 -9.4,9 -9.8,4Z" fill={COL.hair} />
+            </g>
+          ))}
+        {/* rosto */}
+        {front ? (
+          <path d="M-8.6,-3 C-9,-10 -5,-12.2 0,-12.2 C5,-12.2 9,-10 8.6,-3 C8.6,3 6.5,8.5 0,10.6 C-6.5,8.5 -8.6,3 -8.6,-3Z" fill={`url(#gh-${uid})`} />
+        ) : (
+          <path d="M-9.4,-2 C-9.6,-9.5 -4.5,-12.2 0.5,-12.2 C6,-12.2 9.3,-8.6 9.3,-3.5 L10.6,1.2 L9.2,2.2 C9.4,5 8.6,7.6 6.5,8.8 C3.8,10.3 -1,10.4 -4,9 C-7.5,7.2 -9.4,3 -9.4,-2Z" fill={`url(#gh-${uid})`} />
+        )}
+        {!front && <ellipse cx={-1.5} cy={0.5} rx={1.7} ry={2.6} fill={COL.skinShade} opacity={0.55} />}
+        <path d={hairPath} fill={COL.hair} />
+        <ellipse cx={-3.5} cy={-6.5} rx={3} ry={2} fill="#fff" opacity={0.14} transform="rotate(-25 -3.5 -6.5)" />
+      </g>
     </g>
   )
 
@@ -411,6 +466,32 @@ export function RigFigure({ animation, sex = 'male', primary = [], secondary = [
           <stop offset="0%" stopColor="#000" stopOpacity="0.45" />
           <stop offset="100%" stopColor="#000" stopOpacity="0" />
         </radialGradient>
+        <linearGradient id={`gn-${uid}`} gradientUnits="userSpaceOnUse" x1="60" y1="20" x2="140" y2="190">
+          <stop offset="0" stopColor="#7cb2ff" />
+          <stop offset="0.45" stopColor="#3b82f6" />
+          <stop offset="1" stopColor="#2156d9" />
+        </linearGradient>
+        <linearGradient id={`gf-${uid}`} gradientUnits="userSpaceOnUse" x1="60" y1="20" x2="140" y2="190">
+          <stop offset="0" stopColor="#3667d8" />
+          <stop offset="1" stopColor="#173c9e" />
+        </linearGradient>
+        <linearGradient id={`gt-${uid}`} gradientUnits="userSpaceOnUse" x1="70" y1="30" x2="130" y2="150">
+          <stop offset="0" stopColor="#6aa6ff" />
+          <stop offset="0.5" stopColor="#3277f0" />
+          <stop offset="1" stopColor="#2358d6" />
+        </linearGradient>
+        <radialGradient id={`gh-${uid}`} cx="0.38" cy="0.35" r="0.75">
+          <stop offset="0" stopColor="#8ab9ff" />
+          <stop offset="0.6" stopColor="#3b82f6" />
+          <stop offset="1" stopColor="#2459da" />
+        </radialGradient>
+        {clip('cT', [torsoD])}
+        {clip('cAN', armNP)}
+        {clip('cAF', armFP)}
+        {clip('cLN', legNP)}
+        {clip('cLF', legFP)}
+        {clip('cA2', [...armNP, ...armFP])}
+        {clip('cL2', [...legNP, ...legFP])}
       </defs>
       <ellipse cx={100} cy={181} rx={62} ry={5} fill={`url(#shadow-${uid})`} />
       {showScene && anim.scene && <Scene els={anim.scene} />}
@@ -418,33 +499,39 @@ export function RigFigure({ animation, sex = 'male', primary = [], secondary = [
       {propsBack}
       {!front ? (
         <>
-          {limb(sk.legF, W.th, W.sh, COL.far, false)}
-          {foot(sk.legF.end, sk.footF, COL.far)}
-          {muscles('leg', 'far')}
-          {limb(sk.armF, W.ua, W.fa, COL.far, false)}
-          {muscles('arm', 'far')}
-          <path d={torsoPath(sk, sex)} fill={COL.torso} stroke={COL.torso} strokeWidth={2} strokeLinejoin="round" />
-          {muscles('torso')}
+          {limbG(legFP, `url(#gf-${uid})`, false)}
+          {clipped('cLF', muscles('leg', 'far'))}
+          {limbG(armFP, `url(#gf-${uid})`, false)}
+          {clipped('cAF', muscles('arm', 'far'))}
+          <path d={torsoD} fill={`url(#gt-${uid})`} stroke={COL.skinShade} strokeOpacity={0.55} strokeWidth={0.7} />
+          {clipped('cT', muscles('torso'))}
           {headEl}
-          {limb(sk.legN, W.th, W.sh, COL.near)}
-          {foot(sk.legN.end, sk.footN, COL.near)}
-          {muscles('leg', 'near')}
-          {limb(sk.armN, W.ua, W.fa, COL.near)}
-          {muscles('arm', 'near')}
+          {limbG(legNP, `url(#gn-${uid})`, true, sk.legN)}
+          {clipped('cLN', muscles('leg', 'near'))}
+          {limbG(armNP, `url(#gn-${uid})`, true, sk.armN)}
+          {clipped('cAN', muscles('arm', 'near'))}
         </>
       ) : (
         <>
-          {limb(sk.legN, W.th - 1, W.sh, COL.near)}
-          {limb(sk.legF, W.th - 1, W.sh, COL.near)}
-          {foot(sk.legN.end, sk.footN, COL.near)}
-          {foot(sk.legF.end, sk.footF, COL.near)}
-          {muscles('leg')}
-          <path d={torsoPath(sk, sex)} fill={COL.torso} stroke={COL.torso} strokeWidth={2} strokeLinejoin="round" />
-          {muscles('torso')}
+          {limbG(legNP, `url(#gn-${uid})`, true, sk.legN)}
+          {limbG(legFP, `url(#gn-${uid})`, true, sk.legF)}
+          {clipped('cL2', muscles('leg'))}
+          <path d={torsoD} fill={`url(#gt-${uid})`} stroke={COL.skinShade} strokeOpacity={0.55} strokeWidth={0.7} />
+          {front && (
+            <g opacity={0.45} fill="none" stroke={COL.skinShade} strokeWidth={0.9} strokeLinecap="round">
+              {/* linhas sutis de definição: peito e abdômen */}
+              <path d={`M${add(sk.hip, sk.axis, L.torso * 0.62).join(',')} L${add(sk.hip, sk.axis, L.torso * 0.1).join(',')}`} />
+              {(male ? [-1, 1] : []).map((sgn) => {
+                const P = (f: number, x: number) => add(add(sk.hip, sk.axis, L.torso * f), [-sk.axis[1], sk.axis[0]], x * sgn).join(',')
+                return <path key={sgn} d={`M${P(0.66, 2)} Q${P(0.6, 10)} ${P(0.72, 17)}`} />
+              })}
+            </g>
+          )}
+          {clipped('cT', muscles('torso'))}
           {headEl}
-          {limb(sk.armN, W.ua, W.fa, COL.near)}
-          {limb(sk.armF, W.ua, W.fa, COL.near)}
-          {muscles('arm')}
+          {limbG(armNP, `url(#gn-${uid})`, true, sk.armN)}
+          {limbG(armFP, `url(#gn-${uid})`, true, sk.armF)}
+          {clipped('cA2', muscles('arm'))}
         </>
       )}
       {propsFront}
