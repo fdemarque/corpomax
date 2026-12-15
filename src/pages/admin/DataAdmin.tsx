@@ -245,6 +245,7 @@ export default function DataAdmin() {
       </Card>
       {msg && <p className="mt-3 text-center text-sm text-white/70">{msg}</p>}
       {!googleConfigured && <p className="mt-4 text-center text-xs text-white/35">Login Google não configurado neste ambiente.</p>}
+      <p className="mt-6 text-center text-xs text-white/30">Versão {__APP_VERSION__}</p>
     </div>
   )
 }
